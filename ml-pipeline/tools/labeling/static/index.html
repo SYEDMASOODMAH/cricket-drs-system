@@ -134,6 +134,14 @@ async function showFrame() {
     `${currentClip.name} — frame ${frameIndex}/${currentClip.frame_count}` +
     (currentLabels[String(frameIndex)] ? ' (labeled)' : '');
 
+  // Clears any leftover hover position from before this frame loaded —
+  // otherwise the orange preview box keeps rendering wherever the cursor
+  // last was (e.g. still over the sidebar after clicking a clip row),
+  // which lands in an unrelated spot on the new image until the mouse
+  // actually moves over the canvas again.
+  hoverX = null;
+  hoverY = null;
+
   await new Promise((resolve) => {
     img.onload = resolve;
     img.src = `/api/clips/${encodeURIComponent(currentClip.name)}/frames/${frameIndex}?t=${Date.now()}`;
