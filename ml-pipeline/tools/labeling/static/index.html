@@ -80,7 +80,8 @@
   <div id="help">
     <kbd>click</kbd> place ball + next &nbsp; <kbd>scroll</kbd> resize box &nbsp;
     <kbd>&rarr;</kbd>/<kbd>space</kbd> next &nbsp; <kbd>&larr;</kbd> previous &nbsp;
-    <kbd>N</kbd> mark not visible + next &nbsp; <kbd>Backspace</kbd> clear this frame's label
+    <kbd>N</kbd> mark not visible + next &nbsp; <kbd>Backspace</kbd> clear this frame's label &nbsp;
+    <kbd>T</kbd> toggle trajectory line
   </div>
 </div>
 
@@ -98,6 +99,7 @@ let boxSize = 24;
 let hoverX = null, hoverY = null;
 let img = new Image();
 let imgScale = 1;
+let showTrajectory = false;
 
 async function loadClips() {
   const res = await fetch('/api/clips');
@@ -157,6 +159,38 @@ function draw() {
 
   if (hoverX !== null) {
     drawBox(hoverX - boxSize / 2, hoverY - boxSize / 2, boxSize, boxSize, '#F5A623');
+  }
+
+  if (showTrajectory) drawTrajectory();
+}
+
+// drawTrajectory connects every frame you've already clicked (visible:true
+// only — a "not visible" mark has no x/y to plot) into one line, in frame
+// order, overlaid on whichever frame is currently showing. This is purely
+// a visualization of labels that already exist — nothing here is
+// predicted or learned, it's exactly the points you clicked, connected.
+function drawTrajectory() {
+  const points = Object.entries(currentLabels)
+    .filter(([, v]) => v.visible !== false && typeof v.x === 'number')
+    .map(([frame, v]) => [Number(frame), (v.x + v.w / 2) * imgScale, (v.y + v.h / 2) * imgScale])
+    .sort((a, b) => a[0] - b[0]);
+
+  if (points.length === 0) return;
+
+  ctx.strokeStyle = '#F5A623';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  points.forEach(([, x, y], i) => {
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  ctx.fillStyle = '#F5A623';
+  for (const [, x, y] of points) {
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, 2 * Math.PI);
+    ctx.fill();
   }
 }
 
@@ -244,6 +278,10 @@ document.addEventListener('keydown', async (e) => {
     e.preventDefault();
     await postLabel(null);
     renderClipList();
+    draw();
+  } else if (e.key === 't' || e.key === 'T') {
+    e.preventDefault();
+    showTrajectory = !showTrajectory;
     draw();
   }
 });

@@ -35,6 +35,15 @@ tool distinguishes that from "not yet reviewed," since both are meaningfully dif
 | Next / previous frame (no label change) | `→`/`Space` / `←` |
 | Mark "not visible" + advance | `N` |
 | Clear this frame's label | `Backspace` |
+| Toggle trajectory line overlay | `T` |
+
+### Trajectory line overlay
+
+Pressing `T` draws a line connecting every frame you've already labeled (`visible: true` ones — a "not
+visible" mark has no position to plot) in frame order, overlaid on whichever frame is currently showing.
+**This is a visualization of labels that already exist, not a prediction** — nothing here is learned or
+inferred; it's exactly the points you clicked, connected. Useful as a sanity check that your labels trace
+a physically sensible path (a smooth arc/bounce, not a jagged zigzag) before moving on to the next clip.
 
 ## Label format
 
