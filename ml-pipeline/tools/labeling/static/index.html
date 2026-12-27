@@ -227,10 +227,27 @@ async function prevFrame() {
   await showFrame();
 }
 
-canvas.addEventListener('mousemove', (e) => {
+// Maps a mouse event to original-image pixel coordinates. Two scale
+// factors are involved, not one: canvas.width/rect.width corrects for the
+// canvas's actual on-screen (CSS) size ever differing from its internal
+// 960x540 resolution (window size, zoom level, display scaling can all
+// cause this — assuming they always match was the bug that made the
+// orange preview box drift from the real cursor position), then imgScale
+// converts from that internal canvas resolution down to the original
+// frame's own resolution (e.g. 1280x720).
+function canvasPointFromEvent(e) {
   const rect = canvas.getBoundingClientRect();
-  hoverX = (e.clientX - rect.left) / imgScale;
-  hoverY = (e.clientY - rect.top) / imgScale;
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const canvasX = (e.clientX - rect.left) * scaleX;
+  const canvasY = (e.clientY - rect.top) * scaleY;
+  return { x: canvasX / imgScale, y: canvasY / imgScale };
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const p = canvasPointFromEvent(e);
+  hoverX = p.x;
+  hoverY = p.y;
   draw();
 });
 
@@ -253,10 +270,8 @@ canvas.addEventListener('click', async (e) => {
   // or anything dispatching click without a preceding move), and gating
   // on hoverX silently dropped exactly those clicks.
   if (!currentClip) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / imgScale;
-  const y = (e.clientY - rect.top) / imgScale;
-  await postLabel({ x: Math.round(x - boxSize / 2), y: Math.round(y - boxSize / 2), w: boxSize, h: boxSize, visible: true });
+  const p = canvasPointFromEvent(e);
+  await postLabel({ x: Math.round(p.x - boxSize / 2), y: Math.round(p.y - boxSize / 2), w: boxSize, h: boxSize, visible: true });
   renderClipList();
   await nextFrame();
 });
