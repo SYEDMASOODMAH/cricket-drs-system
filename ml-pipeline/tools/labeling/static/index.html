@@ -166,7 +166,14 @@ function draw() {
   }
 
   if (hoverX !== null) {
-    drawBox(hoverX - boxSize / 2, hoverY - boxSize / 2, boxSize, boxSize, '#F5A623');
+    // hoverX/hoverY/boxSize are all in original-frame pixel space (the
+    // same space saved labels are stored in — see postLabel) — ctx draws
+    // in canvas pixel space instead, so every value here needs the same
+    // "* imgScale" conversion the saved/green box below already applies.
+    // This box was the one actual rendering bug: it was being drawn with
+    // unconverted frame-space coordinates directly as canvas coordinates,
+    // which is why it never tracked the real cursor position correctly.
+    drawBox((hoverX - boxSize / 2) * imgScale, (hoverY - boxSize / 2) * imgScale, boxSize * imgScale, boxSize * imgScale, '#F5A623');
   }
 
   if (showTrajectory) drawTrajectory();
