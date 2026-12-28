@@ -47,10 +47,17 @@ mean pixel error on clips it never trained on.
 
 **What this actually shows:** the model does better than a trivial constant-position guess, but only by
 about 17%. For context, the ball itself is ~16-24px across in these frames — an 87px average error means
-predictions land in the right general region, not on the ball. Given all 37 clips were filmed from one
-fixed camera angle in the same indoor nets, a meaningful part of that 17% could just be the model learning
-"where deliveries tend to land in this specific setup" rather than genuinely localizing the ball per frame
-from visual content. We don't have enough held-out clips yet to tell those two apart with confidence.
+predictions land in the right general region, not on the ball.
+
+**Confirmed, not just suspected:** `visualize_trajectory.py` runs the trained model on every frame of a
+held-out clip and draws the resulting line. At a glance it tracks the real (human-labeled) trajectory
+reasonably well — but checking individual predictions frame by frame (including frames well before the
+ball is bowled and well after it's been played) shows the model outputs nearly the same point
+(~540-552, ~375-389 on a 1280x720 frame) almost regardless of what's actually in the frame. It isn't
+genuinely localizing the ball per frame; it's mostly outputting a fixed "likely position" that happens to
+sit along the real path because every clip here shares the same camera angle and setup. The visual overlay
+looks convincing before you check this — worth remembering if this checkpoint is ever eyeballed again
+without re-running the per-frame-variance check in `visualize_trajectory.py`.
 
 Training loss kept dropping every epoch (0.0097 → 0.0026), but held-out error did not improve
 monotonically alongside it (it bottomed out around epoch 15-25, then got noisy/worse) — a standard
