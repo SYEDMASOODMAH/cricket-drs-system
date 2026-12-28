@@ -68,3 +68,51 @@ validation epoch rather than the last one specifically because of this.
 **Bottom line:** this is honest evidence the plumbing works (see Setup/Train above), and a real,
 disclosed accuracy ceiling for the current data volume — not evidence of a usable ball tracker.
 Re-running this exact script once more clips are collected is the natural next feasibility checkpoint.
+
+## Pretrained-weights experiment: WASB-SBDT (zero-shot, no fine-tuning)
+
+Researched public ball-tracking repos to see if a pretrained small-ball detector could shortcut the
+need for hundreds more labeled clips. Most weren't usable (no license, wrong sport/camera, or "bounce
+detection" that was just a `print()` statement — see commit history for the full repo-by-repo review).
+The one genuine lead: [WASB-SBDT](https://github.com/nttcom/WASB-SBDT) (MIT licensed), which ships a
+tennis-specific pretrained checkpoint (`wasb_tennis_best.pth.tar`) for an HRNet-based small-ball detector
+— tennis being the closest public pretrained option to a cricket ball (small, fast, similar size).
+
+**What we did:** upstream only ships evaluation code, not training (`GET_STARTED.md` says training is
+"TBA"), and their inference code hard-codes `assert 0, 'device=cpu not supported'` — it refuses to run
+without a GPU, which we don't have. So instead of using their code, `wasb_hrnet.py` is our own from-scratch
+port of just the HRNet architecture (MIT-licensed upstream, see that file's docstring for attribution),
+with its config reverse-derived directly from the downloaded checkpoint's own tensor shapes rather than
+guessed — confirmed correct because `load_pretrained_hrnet()` loads all 428 weight tensors with
+`strict=True`, which fails loudly on any mismatch. `wasb_affine.py` ports the exact preprocessing warp
+upstream uses (not a plain resize), and `wasb_infer.py` wires up preprocessing → model → heatmap-peak
+decoding. The checkpoint itself isn't committed (third-party binary artifact, like the rest of
+`dataset/`) — download it from the MIT-licensed repo's `MODEL_ZOO.md` link if you want to rerun this.
+
+**Result (zero-shot, no fine-tuning, 8 real labeled frames across one clip):**
+
+| frame | predicted error |
+|---|---|
+| 142 | 55px |
+| 145 | 393px |
+| 148 | **3px** |
+| 151 | 267px |
+| 154 | 151px |
+| 157 | no detection above threshold |
+| 160 | 542px |
+| 163 | no detection above threshold |
+
+**Honest takeaway:** this is a genuinely different failure mode than `BallCenterNet` above, in a way
+that matters. Our from-scratch CNN collapsed to predicting almost the same point regardless of input —
+it never learned to look at the frame. WASB's predictions vary a lot frame to frame, proving it's
+actually responding to image content, not just memorizing a position. But zero-shot accuracy on cricket
+footage is inconsistent (one near-perfect hit, several misses of 150-540px) — tracing one repeated bad
+prediction back to its source frame showed it was keying on the scalloped net-draping fabric in the
+background (a bright, curved shape against a darker background), not the ball. That's real domain shift:
+it learned "round bright blob," which a tennis ball also is, but so is part of our indoor-nets backdrop.
+
+**What this means for next steps:** a pretrained backbone is a more promising *starting point* than
+training from scratch (it's not throwing away an existing visual prior the way `BallCenterNet` had to
+build one from zero), but upstream gives us no fine-tuning code — getting real value out of this means
+writing our own training loop around `wasb_hrnet.HRNet`, reusing the label/frame-cache data loading
+already built for `BallCenterNet`. That's a real, scoped follow-up, not yet attempted here.
