@@ -354,11 +354,15 @@ class HRNet(nn.Module):
 
 
 def load_pretrained_hrnet(checkpoint_path: str | Path, cfg: dict[str, Any] = WASB_CONFIG) -> HRNet:
-    """Builds HRNet(cfg) and loads a WASB-SBDT checkpoint into it with
-    strict=True, so any architecture/weights mismatch raises immediately
-    instead of silently loading a partial/wrong model."""
+    """Builds HRNet(cfg) and loads a checkpoint into it with strict=True, so
+    any architecture/weights mismatch raises immediately instead of
+    silently loading a partial/wrong model. Accepts both the upstream
+    WASB-SBDT checkpoint format (a dict with a "model_state_dict" key) and
+    our own fine-tuned checkpoints from train_wasb.py (a bare state dict,
+    same convention train.py uses for BallCenterNet)."""
     model = HRNet(cfg)
     checkpoint = torch.load(str(checkpoint_path), map_location="cpu", weights_only=True)
-    model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+    state_dict = checkpoint.get("model_state_dict", checkpoint)
+    model.load_state_dict(state_dict, strict=True)
     model.eval()
     return model

@@ -115,4 +115,65 @@ it learned "round bright blob," which a tennis ball also is, but so is part of o
 training from scratch (it's not throwing away an existing visual prior the way `BallCenterNet` had to
 build one from zero), but upstream gives us no fine-tuning code — getting real value out of this means
 writing our own training loop around `wasb_hrnet.HRNet`, reusing the label/frame-cache data loading
-already built for `BallCenterNet`. That's a real, scoped follow-up, not yet attempted here.
+already built for `BallCenterNet`. See the next section for that follow-up.
+
+## Fine-tuning WASB on our own data (Stage 1)
+
+`train_wasb.py` fine-tunes the pretrained WASB HRNet on our own labeled frames: `wasb_heatmap_dataset.py`
+builds the 3-frame input triplets HRNet expects and renders a Gaussian heatmap target at each label's
+position (not direct x/y regression — heatmaps are the target shape the pretrained architecture and loss
+already expect), and the training loop reuses the same best-epoch-checkpointing and held-out clip-split
+discipline as `train.py`, reporting the identical mean-pixel-error metric so all three approaches below
+are directly comparable.
+
+```
+cd ball-tracking
+python -m ball_tracking.train_wasb --checkpoint <path to wasb_tennis_best.pth.tar>
+```
+
+**Result (run on 2026-12-29, same 968 labeled frames / 37 clips, 5 epochs, batch size 4):**
+
+| Approach | Held-out mean pixel error (1280x720 frame) |
+|---|---|
+| Always predict the dataset's average ball position | 104.2px |
+| Trained `BallCenterNet` from scratch (best epoch of 30) | 86.7px |
+| WASB zero-shot (no fine-tuning) | wildly inconsistent, 3px–540px+ |
+| **WASB fine-tuned on our data (best epoch of 5)** | **43.0px** |
+
+Per-epoch held-out error: 93.3 → 57.2 → 56.4 → 46.8 → 43.0px — still dropping at epoch 5, not yet
+plateaued/overfitting the way `BallCenterNet`'s from-scratch training did. That means more epochs would
+likely improve this further; 5 was a first-pass budget, not a chosen stopping point.
+
+**Honest takeaway:** this is a real, roughly 2x improvement over the from-scratch CNN, and a much more
+*consistent* one than the zero-shot result (a single stable number instead of hits and 500px+ misses).
+This is the first result in this file that looks like it could plausibly anchor real ball tracking rather
+than just prove the pipeline works — but it's still 5 epochs on ~740 training triplets, nowhere near
+`docs/phases.md`'s >=500-clip Phase 0 threshold, and hasn't been checked frame-by-frame for the same kind
+of "looks good at a glance but isn't really tracking" failure mode `BallCenterNet` turned out to have (see
+`wasb_video_demo.py` for the same kind of visual spot-check that caught that one).
+
+**Natural next steps, not yet done:** train more epochs to see where the still-dropping held-out error
+actually levels off; and/or mix in the external Kaggle/Roboflow training data (see next section) once
+Stage 1 alone is confirmed to generalize, not just to fit this specific batch.
+
+## External data for later fine-tuning stages (Kaggle / Roboflow)
+
+`filter_external_dataset.py` filters third-party YOLO-format cricket-ball datasets down to images that
+actually match our use case — a small ball within a larger scene — excluding close-up studio/product
+photos that would teach the wrong prior (our footage never has the ball filling most of the frame). The
+ball's own bounding-box area as a fraction of the image separates the two cleanly: real in-scene shots
+cluster under ~0.02, close-up shots jump straight to ~0.24+, confirmed on 80-image random samples from
+both sources before trusting it as a filter.
+
+| Source | License | Total images | Kept (real, in-scene) | Excluded (studio/product) |
+|---|---|---|---|---|
+| [Kaggle cricket-ball-dataset-for-yolo](https://www.kaggle.com/datasets/kushagra3204/cricket-ball-dataset-for-yolo) | CC0 | 1,912 | 1,563 | 347 |
+| [Roboflow new-ball-tracking](https://universe.roboflow.com/cricket-ball-tracking-dataset/new-ball-tracking) | CC BY 4.0 (attribution required) | 15,436 | 12,519 | 771 (+2,146 with no usable ball label) |
+
+```
+python -m ball_tracking.filter_external_dataset <source dir> <dest dir>
+```
+
+Not yet mixed into training — reserved for a follow-up run once Stage 1's result is confirmed to
+generalize (see above), since more data just makes each CPU-only training epoch slower if it doesn't
+actually help.
