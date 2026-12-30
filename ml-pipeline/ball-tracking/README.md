@@ -141,8 +141,7 @@ python -m ball_tracking.train_wasb --checkpoint <path to wasb_tennis_best.pth.ta
 | **WASB fine-tuned on our data (best epoch of 5)** | **43.0px** |
 
 Per-epoch held-out error: 93.3 → 57.2 → 56.4 → 46.8 → 43.0px — still dropping at epoch 5, not yet
-plateaued/overfitting the way `BallCenterNet`'s from-scratch training did. That means more epochs would
-likely improve this further; 5 was a first-pass budget, not a chosen stopping point.
+plateaued/overfitting the way `BallCenterNet`'s from-scratch training did.
 
 **Honest takeaway:** this is a real, roughly 2x improvement over the from-scratch CNN, and a much more
 *consistent* one than the zero-shot result (a single stable number instead of hits and 500px+ misses).
@@ -152,9 +151,21 @@ than just prove the pipeline works — but it's still 5 epochs on ~740 training 
 of "looks good at a glance but isn't really tracking" failure mode `BallCenterNet` turned out to have (see
 `wasb_video_demo.py` for the same kind of visual spot-check that caught that one).
 
-**Natural next steps, not yet done:** train more epochs to see where the still-dropping held-out error
-actually levels off; and/or mix in the external Kaggle/Roboflow training data (see next section) once
-Stage 1 alone is confirmed to generalize, not just to fit this specific batch.
+**Follow-up (run on 2026-12-30, same data, 15 epochs instead of 5):** training longer barely helped.
+
+```
+epoch  0   96.3px
+epoch  4   43.2px   <- already basically at the floor
+epoch  7   42.1px
+epoch 12   41.8px   <- best of the run
+epoch 14   42.1px
+```
+
+Best held-out error was 41.8px (epoch 12) — only ~1.2px better than the 5-epoch run's 43.0px, after 3x the
+training time. This genuinely plateaued around epoch 4-7, unlike the "still dropping" read we had after
+just 5 epochs. **The lever here isn't more epochs on this data — it's more/different data.** That's exactly
+what the filtered external datasets below are for; this result is what justifies spending the time mixing
+them in rather than just training longer again.
 
 ## External data for later fine-tuning stages (Kaggle / Roboflow)
 
@@ -174,6 +185,9 @@ both sources before trusting it as a filter.
 python -m ball_tracking.filter_external_dataset <source dir> <dest dir>
 ```
 
-Not yet mixed into training — reserved for a follow-up run once Stage 1's result is confirmed to
-generalize (see above), since more data just makes each CPU-only training epoch slower if it doesn't
-actually help.
+Not yet mixed into training. This was deliberately held back until Stage 1's own-data-only result had a
+chance to prove out on more epochs first (see above) — more data just makes each CPU-only training epoch
+slower, so there was no point mixing it in before confirming it was actually the bottleneck. The 15-epoch
+result above confirms it is: held-out error plateaued hard around epoch 4-7 despite 3x the training time,
+so the next real step is mixing in this external data (Stage 2/3), not training longer on the same ~740
+examples. Not yet attempted.
