@@ -17,6 +17,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from ball_tracking.dataset import load_samples, split_by_clip
+from ball_tracking.external_heatmap_dataset import build_external_triplets
 from ball_tracking.wasb_affine import get_frame_transform
 from ball_tracking.wasb_heatmap_dataset import (
     OUTPUT_SIZE,
@@ -61,11 +62,16 @@ def train(
     batch_size: int = 4,
     lr: float = 1e-5,
     output_path: str = CHECKPOINT_PATH,
+    external_dirs: list[Path] | None = None,
+    external_limit: int | None = None,
 ) -> float:
     samples = load_samples()
     if not samples:
         raise RuntimeError("no labeled samples found under dataset/labels -- run the labeling tool first")
 
+    # Held-out accuracy must stay measured on our own labeled clips only --
+    # external_dirs (filter_external_dataset.py's output) are mixed into the
+    # TRAIN split only, after this split is fixed.
     train_samples, val_samples = split_by_clip(samples)
     train_triplets = build_triplet_samples(train_samples)
     val_triplets = build_triplet_samples(val_samples)
@@ -74,6 +80,11 @@ def train(
         f"-> {len(train_triplets)} train / {len(val_triplets)} val triplets "
         f"(some labels dropped where a neighbor frame wasn't cached)"
     )
+
+    if external_dirs:
+        external_triplets = build_external_triplets(external_dirs, max_samples=external_limit)
+        print(f"+ {len(external_triplets)} external triplets from {[str(d) for d in external_dirs]} (train only)")
+        train_triplets = train_triplets + external_triplets
 
     train_loader: DataLoader[tuple[torch.Tensor, torch.Tensor]] = DataLoader(WasbHeatmapDataset(train_triplets), batch_size=batch_size, shuffle=True)
     val_loader: DataLoader[tuple[torch.Tensor, torch.Tensor]] = DataLoader(WasbHeatmapDataset(val_triplets), batch_size=batch_size, shuffle=False)
@@ -119,5 +130,13 @@ if __name__ == "__main__":
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-5)
     parser.add_argument("--output", type=str, default=CHECKPOINT_PATH)
+    parser.add_argument(
+        "--external-dir",
+        type=Path,
+        action="append",
+        dest="external_dirs",
+        help="a filter_external_dataset.py output dir (images/ + labels/); repeatable, train-only",
+    )
+    parser.add_argument("--external-limit", type=int, default=None, help="randomly cap total external triplets to this many")
     args = parser.parse_args()
-    train(args.checkpoint, args.epochs, args.batch_size, args.lr, args.output)
+    train(args.checkpoint, args.epochs, args.batch_size, args.lr, args.output, args.external_dirs, args.external_limit)

@@ -185,9 +185,45 @@ both sources before trusting it as a filter.
 python -m ball_tracking.filter_external_dataset <source dir> <dest dir>
 ```
 
-Not yet mixed into training. This was deliberately held back until Stage 1's own-data-only result had a
-chance to prove out on more epochs first (see above) — more data just makes each CPU-only training epoch
-slower, so there was no point mixing it in before confirming it was actually the bottleneck. The 15-epoch
-result above confirms it is: held-out error plateaued hard around epoch 4-7 despite 3x the training time,
-so the next real step is mixing in this external data (Stage 2/3), not training longer on the same ~740
-examples. Not yet attempted.
+## Fine-tuning WASB with mixed external data (Stage 2)
+
+`external_heatmap_dataset.py` turns the filtered external pool into `TripletSample`s for `train_wasb.py`:
+each still image's own YOLO box becomes the label, and since there's no temporal neighbor, the "before"/
+"after" input slots are just the same image repeated 3x (we only ever supervise the middle output channel
+anyway). These are mixed into the **train** split only — held-out error is still measured on our own
+labeled clips exclusively, same as Stage 1.
+
+The filtered external pool (~14,072 images total) is ~19x our own 737 training triplets — mixing in all
+of it would make each CPU-only epoch take ~34 hours. `train_wasb.py --external-limit` randomly caps it, so
+the first real run used a 2-3x-own-size sample (1,500 external, chosen with the user) rather than the
+full set:
+
+```
+python -m ball_tracking.train_wasb --checkpoint <wasb_tennis_best.pth.tar> --epochs 8 \
+  --external-dir <kaggle_filtered> --external-dir <roboflow_filtered> --external-limit 1500 \
+  --output wasb_finetuned_stage2.pt
+```
+
+**Result (2026-12-31, 8 epochs, 737 own + 1,500 external triplets/epoch):**
+
+```
+epoch 0   84.3px
+epoch 1   69.6px
+epoch 2   65.8px
+epoch 3   61.6px
+epoch 4   57.9px
+epoch 5   53.5px
+epoch 6   51.8px
+epoch 7   50.1px   <- best of the run (still dropping, not plateaued)
+```
+
+Best held-out error was 50.1px — still *worse* than Stage 1's own-data-only best (41.8px), though well
+ahead of the from-scratch `BallCenterNet` (86.7px). But the shape of the curve is the real finding: unlike
+Stage 1 (which plateaued hard by epoch 4-7), this curve is still falling steadily (~2-4px/epoch) at epoch
+7 — mixing in much more visually diverse data made the problem harder to fit in the same number of
+epochs, as expected, but it hasn't been given the epochs it needs to show where it actually settles. This
+result is genuinely inconclusive on whether external data helps: it could still overtake 41.8px with more
+training, or the domain gap (broadcast footage, studio-adjacent shots, repeated-frame triplets with no
+real motion) could mean it plateaus worse than own-data-only. **Not yet resolved** — the natural next step
+is resuming this checkpoint for more epochs to see where the mixed-data curve actually levels off, before
+drawing a conclusion either way.
