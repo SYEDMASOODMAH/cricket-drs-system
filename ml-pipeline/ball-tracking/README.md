@@ -222,8 +222,29 @@ ahead of the from-scratch `BallCenterNet` (86.7px). But the shape of the curve i
 Stage 1 (which plateaued hard by epoch 4-7), this curve is still falling steadily (~2-4px/epoch) at epoch
 7 — mixing in much more visually diverse data made the problem harder to fit in the same number of
 epochs, as expected, but it hasn't been given the epochs it needs to show where it actually settles. This
-result is genuinely inconclusive on whether external data helps: it could still overtake 41.8px with more
-training, or the domain gap (broadcast footage, studio-adjacent shots, repeated-frame triplets with no
-real motion) could mean it plateaus worse than own-data-only. **Not yet resolved** — the natural next step
-is resuming this checkpoint for more epochs to see where the mixed-data curve actually levels off, before
-drawing a conclusion either way.
+result was genuinely inconclusive on its own: it could still overtake 41.8px with more training, or it
+could plateau worse. Resuming the same checkpoint for 8 more epochs (same 737 own + 1,500 external mix,
+same external sample) settled it:
+
+```
+epoch  8   48.2px   <- best of the resumed run
+epoch  9   50.9px
+epoch 10   51.2px
+epoch 11   52.3px
+epoch 12   48.0px   <- best overall (16 epochs total)
+epoch 13   51.4px
+epoch 14   49.4px
+epoch 15   52.0px
+```
+
+Train BCE kept inching down (0.00068 → 0.00059) while held-out error just oscillated in the 48-52px band —
+it has genuinely plateaued, not "still improving." **Conclusion: this mix doesn't help.** Best held-out
+error across all 16 epochs was 48.0px, which is *worse* than Stage 1's own-data-only floor (41.8px),
+despite 2x the unique training examples per epoch. Plausible reasons: the external images' domain (broadcast
+overlays, different cameras/lighting/ball types) may be different enough from our nets footage that mixing
+it in dilutes rather than helps, and/or the repeated-frame triplets (no real inter-frame motion, unlike
+every genuine sample) teach a subtly different, less motion-sensitive representation. **Stage 1's
+`wasb_finetuned_15ep.pt` (41.8px) remains the best model.** Things not yet tried that could still change
+this: a smaller external fraction (diluting less), excluding one source dataset at a time to isolate which
+one (if either) is actually hurting, or simply collecting more of our own labeled clips instead of reaching
+for external data at all.
